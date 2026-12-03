@@ -5,7 +5,7 @@
 
 //==============================================================================
 /** Maps the amp envelope onto a drive multiplier for the Drive Env control.
-    Shared with EnvelopeVisualizer so the drawn curve cannot drift from the audio.*/
+    ui/src/curves.ts draws the same, and the web tests compare them.*/
 inline float driveEnvelopeModulation (float env, float amount)
 {
     const auto departure = std::max (0.0f, 1.0f - env);

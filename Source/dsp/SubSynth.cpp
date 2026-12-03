@@ -5,11 +5,12 @@
 void SubSynth::prepare (double sampleRate)
 {
     voice.prepare (sampleRate);
+    masterGain.reset (sampleRate, controlSmoothingSeconds);
 }
 
 void SubSynth::setSettings (const Settings& newSettings)
 {
-    masterGainDb = newSettings.masterGainDb;
+    moveControl (masterGain, juce::Decibels::decibelsToGain (newSettings.masterGainDb, -60.0f), voice.isActive());
     voice.setParameters (newSettings.voice);
 }
 
@@ -37,10 +38,24 @@ void SubSynth::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer
 
     voice.renderNextBlock (buffer, currentSample, buffer.getNumSamples() - currentSample);
 
-    const float gainLinear = juce::Decibels::decibelsToGain (masterGainDb, -60.0f);
+    masterGain.applyGain (buffer, buffer.getNumSamples());
 
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        juce::FloatVectorOperations::multiply (buffer.getWritePointer (channel), gainLinear, buffer.getNumSamples());
+    updateLive();
+}
+
+void SubSynth::updateLive()
+{
+    live.note = voice.getSoundingNote();
+    live.level = voice.getEnvelopeLevel();
+
+    // Not heard, so not a change to send
+    if (live.level > 0.0f)
+        live.beatPhase = voice.getBeatPhase();
+
+    live.stage = static_cast<float> (voice.getEnvelopeStage());
+    live.strikes = static_cast<float> (strikes);
+    live.releasedFrom = voice.getReleasedFrom();
+    ++live.blocks;
 }
 
 void SubSynth::handleMidiEvent (const juce::MidiMessage& message)
@@ -50,7 +65,12 @@ void SubSynth::handleMidiEvent (const juce::MidiMessage& message)
         const auto note = message.getNoteNumber();
         removeHeldNote (note);
         heldNotes.push_back (note);
-        voice.noteOn (note, heldNotes.size() == 1);
+
+        const auto isStrike = heldNotes.size() == 1;
+        voice.noteOn (note, isStrike);
+
+        if (isStrike)
+            strikes = strikes % 1000 + 1;
     }
     else if (message.isNoteOff())
     {

@@ -31,7 +31,7 @@ A monophonic sub-bass synthesizer
 ### Envelope
 - ADSR with attack, decay, and release from 1 ms to 5 seconds
 - Skewed ranges for finer control at short times
-- Attack, decay, and release each have a curve knob, −1 to +1; double-click to reset to linear
+- Attack, decay, and release each have a curve, −1 to +1, bent by dragging its dot on the envelope; double-click to reset to linear
 
 ### Saturation
 - tanh soft-clip drive, applied pre-envelope
@@ -61,6 +61,12 @@ Drive Env follows the envelope's curves, not a straight version of them.
   - **macOS**: Xcode or its Command Line Tools (the `xcode` preset needs the full Xcode app)
   - **Windows**: Visual Studio 2022 or later with the "Desktop development with C++" workload
 - Git (for downloading JUCE)
+- Node 24+, which builds the editor into the plugin (`npm ci` the first time)
+- **Windows**: Microsoft's WebView2 package, installed once per machine from Windows PowerShell:
+  ```powershell
+  Register-PackageSource -provider NuGet -name nugetRepository -location https://www.nuget.org/api/v2
+  Install-Package Microsoft.Web.WebView2 -Scope CurrentUser -RequiredVersion 1.0.3485.44 -Source nugetRepository
+  ```
 
 macOS builds VST3, AU and Standalone. Windows builds VST3 and Standalone, as AU is macOS-only.
 
@@ -138,30 +144,28 @@ with `-DPLUGINVAL_VST3_VALIDATOR=ON`.
 ## CI
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds the Release plugin on macOS and Windows
-and runs the unit tests and pluginval. It runs on every push to `main`, or by hand:
+and runs the unit tests and pluginval, which opens the editor. It runs on every push to `main`, or by hand:
 **Actions → CI → Run workflow** on GitHub, or `gh workflow run ci.yml`.
 
 Each run's page lists the plugins under **Artifacts** for 30 days: `SubBass-macOS.tar.gz` (VST3 and
 AU) and `SubBass-Windows.tar.gz` (VST3). They are unsigned.
 
-## Web Demo and WebView Editor
+## Editor and Web Demo
 
-Needs Emscripten (`brew install emscripten`) and Node 24+.
+The plugin's editor is `ui/src/SubEditor.tsx`: React, shown by the plugin in a WebView and by the
+web demo. Serve the demo to work on it; a plugin build embeds it. The demo needs Emscripten
+(`brew install emscripten`).
 
 | Task | Command |
 |---|---|
-| Build and test the demo | `cd wasm && cmake --workflow --preset wasm` |
-| Serve the demo with live reload at http://localhost:8099 | `cd webui && npm run serve` |
-| Build the plugin with the WebView editor | `cmake --workflow --preset webview` |
+| Build and test the demo (engine and UI tests) | `cd wasm && cmake --workflow --preset wasm` |
+| Serve the demo with live reload at http://localhost:8099 | `cd ui && npm run serve` |
+| Typecheck and test the UI on their own | `cd ui && npm run typecheck && npm test` |
 
+- SampleRealm-Modules is pinned in `ui/package.json`, for the C++ side too. Run `npm install` in `ui/` after changing it.
+- **... → Low power UI** holds the pool still and halves how often everything else that follows the sound redraws. It is kept per machine, not per preset.
 - Upload `wasm/build-wasm/SampleRealm-Sub-<version>/` to the asset bucket's `demos/`.
   [`wasm.yml`](.github/workflows/wasm.yml) builds the same folder on GitHub as an artifact of that name.
-- The `webview` build installs over the native one; run the `release` workflow to switch back.
-- **Windows**: the `webview` build needs Microsoft's WebView2 package, installed once per machine from Windows PowerShell:
-  ```powershell
-  Register-PackageSource -provider NuGet -name nugetRepository -location https://www.nuget.org/api/v2
-  Install-Package Microsoft.Web.WebView2 -Scope CurrentUser -RequiredVersion 1.0.3485.44 -Source nugetRepository
-  ```
 - The wasm build patches JUCE (`cmake/patches/juce-wasm.patch` in SampleRealm-Modules) until JUCE fixes its wasm support.
 
 ## Debugging in Xcode

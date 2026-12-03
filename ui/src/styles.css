@@ -1,0 +1,48 @@
+@theme static {
+  --color-background: #0b0d11;
+  --color-background-top: #16181c;
+  --color-background-bottom: #080a0d;
+  --color-fg: #d8dee6;
+  --color-dim: #8a929e;
+  --color-line: #262b33;
+  --color-panel: rgb(20 23 29 / 0.6);
+  --color-well: #14171d;
+  --color-accent: #2fe8c4;
+  /* As the pool's lights */
+  --color-osc1: var(--color-accent);
+  --color-osc2: var(--color-fg);
+
+  /* For the shared header, menu and overlays */
+  --color-widget: #14171d;
+  --color-header: transparent;
+  --color-title: var(--color-fg);
+  --color-menu: var(--color-widget);
+  --color-menu-highlight: color-mix(in oklab, var(--color-accent) 18%, transparent);
+  --color-overlay-dim: color-mix(in oklab, var(--color-background) 75%, transparent);
+  --color-overlay-panel: var(--color-widget);
+  --color-overlay-outline: var(--color-line);
+  --color-input: var(--color-well);
+  --color-input-outline: var(--color-line);
+  --color-input-focus: var(--color-accent);
+  --color-input-highlight: color-mix(in oklab, var(--color-accent) 35%, transparent);
+  --color-scrollbar: var(--color-dim);
+
+  /* For the shared LevelMeter */
+  --color-thumb: var(--color-accent);
+  --color-clip: #ff3d4a;
+  --color-meter-background: var(--color-well);
+
+  --font-display: Orbitron, var(--font-sans);
+}
+
+@font-face {
+  font-family: Orbitron;
+  font-weight: 700;
+  src: url('../../Assets/OrbitronBold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: Orbitron;
+  font-weight: 400;
+  src: url('../../Assets/OrbitronRegular.ttf') format('truetype');
+}

@@ -19,7 +19,7 @@ namespace ParameterSpecs
     inline constexpr Spec envAttackCurve     { "envAttackCurve", "Attack Curve", Kind::real, -1.0f, 1.0f, 0.0f, 0.001f };
     inline constexpr Spec envDecayCurve      { "envDecayCurve", "Decay Curve", Kind::real, -1.0f, 1.0f, 0.0f, 0.001f };
     inline constexpr Spec envReleaseCurve    { "envReleaseCurve", "Release Curve", Kind::real, -1.0f, 1.0f, 0.0f, 0.001f };
-    inline constexpr Spec saturationDrive    { "saturationDrive", "Drive", Kind::real, 0.0f, 1.0f, 0.2f, 0.001f };
+    inline constexpr Spec saturationDrive    { "saturationDrive", "Drive", Kind::real, 0.0f, 1.0f, 0.0f, 0.001f };
     inline constexpr Spec saturationDriveEnv { "saturationDriveEnv", "Drive Env", Kind::real, -1.0f, 1.0f, 0.0f, 0.001f };
     inline constexpr Spec glideTime          { "glideTime", "Glide", Kind::real, 0.0f, 1.0f, 0.0f, 0.001f, 0.3f, "s" };
     inline constexpr Spec glideMode          = choice ("glideMode", "Glide Mode", glideModes, 1);

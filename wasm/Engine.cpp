@@ -18,6 +18,7 @@ namespace
     ParameterValues values { ParameterSpecs::all };
 
     SubSynth synth;
+    SubSynth::Live::Values liveValues {};
     PeakMeter meter { 1 };
     // Mono: the page copies the one channel to each of its outputs
     juce::AudioBuffer<float> buffer { 1, maxBlockSize };
@@ -34,7 +35,7 @@ WASM_EXPORT (uiInfo) const char* uiInfo()
     return json.c_str();
 }
 
-// For webui/'s curve tests
+// For ui/'s curve tests
 WASM_EXPORT (shapeProgress) float exportedShapeProgress (float progress, float tension) { return shapeProgress (progress, tension); }
 WASM_EXPORT (driveEnvelopeModulation) float exportedDriveEnvelopeModulation (float env, float amount) { return driveEnvelopeModulation (env, amount); }
 
@@ -81,4 +82,16 @@ WASM_EXPORT (render) void render (int numSamples)
 WASM_EXPORT (peak) float peak (int index)
 {
     return index == 0 ? meter.readAndReset (0) : 0.0f;
+}
+
+// What the editor draws moving
+WASM_EXPORT (live) float* live()
+{
+    liveValues = synth.getLive().values();
+    return liveValues.data();
+}
+
+WASM_EXPORT (liveSize) int liveSize()
+{
+    return static_cast<int> (liveValues.size());
 }

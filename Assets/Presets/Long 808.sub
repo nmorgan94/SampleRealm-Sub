@@ -11,8 +11,8 @@
     <PARAM id="envSustain" value="0.0"/>
     <PARAM id="envRelease" value="0.5"/>
     <PARAM id="envAttackCurve" value="0.0"/>
-    <PARAM id="envDecayCurve" value="0.5"/>
-    <PARAM id="envReleaseCurve" value="0.5"/>
+    <PARAM id="envDecayCurve" value="0.213"/>
+    <PARAM id="envReleaseCurve" value="0.213"/>
     <PARAM id="saturationDrive" value="0.4"/>
     <PARAM id="saturationDriveEnv" value="0.5"/>
     <PARAM id="glideTime" value="0.08"/>

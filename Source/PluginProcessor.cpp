@@ -1,11 +1,22 @@
 #include "PluginProcessor.h"
-#include "PluginEditor.h"
+#include "LiveReader.h"
 #include "shared/SynthSettings.h"
 #include <BinaryData.h>
+#include <webview_editor/webview_editor.h>
 
-#if PLUGIN_WEBVIEW_EDITOR
- #include <webview_editor/webview_editor.h>
-#endif
+// As EDITOR_WIDTH and EDITOR_HEIGHT in ui/src/layout.ts
+static constexpr int editorWidth = 700;
+static constexpr int editorHeight = 536;
+
+static juce::var toVar (const SubSynth::Live::Values& live)
+{
+    juce::Array<juce::var> values;
+
+    for (const auto value : live)
+        values.add (value);
+
+    return values;
+}
 
 //==============================================================================
 AudioPluginAudioProcessor::AudioPluginAudioProcessor()
@@ -33,7 +44,7 @@ PresetManager::Config AudioPluginAudioProcessor::createPresetConfig()
     config.formatVersion = Parameters::versionHint;
     config.ignoredParameterIds = PresetManager::performanceControlIds (ParameterSpecs::all);
 
-    // Factory presets are embedded from Assets/Presets alongside the fonts
+    // Factory presets are embedded from Assets/Presets
     for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
     {
         const auto* resource = BinaryData::namedResourceList[i];
@@ -183,17 +194,38 @@ bool AudioPluginAudioProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* AudioPluginAudioProcessor::createEditor()
 {
-   #if PLUGIN_WEBVIEW_EDITOR
+    // What the page has, so it hears only about changes
+    auto sent = std::make_shared<SubSynth::Live::Values> (synth.getLive().values());
+
+    const auto withOptions = [sent] (juce::WebBrowserComponent::Options options)
+    {
+        return options.withInitialisationData ("live", toVar (*sent))
+                      .withNativeFunction ("live", [sent] (const auto&, auto complete)
+                      {
+                          complete (toVar (*sent));
+                      });
+    };
+
+    const auto onTick = [sent, reader = std::make_shared<LiveReader> (synth.getLive(), juce::Time::getMillisecondCounter())]
+                        (const WebViewEditor::EmitEvent& emit)
+    {
+        if (const auto live = reader->read (juce::Time::getMillisecondCounter()); live != *sent)
+        {
+            *sent = live;
+            emit ("live", toVar (live));
+        }
+    };
+
     return new WebViewEditor (*this, { .specs = ParameterSpecs::all,
                                        .parameters = apvts,
                                        .presets = &presetManager,
                                        .meter = &outputMeter,
-                                       .width = AudioPluginAudioProcessorEditor::width,
-                                       .height = AudioPluginAudioProcessorEditor::height,
-                                       .background = CustomLookAndFeel::background });
-   #else
-    return new AudioPluginAudioProcessorEditor (*this);
-   #endif
+                                       .width = editorWidth,
+                                       .height = editorHeight,
+                                       // --color-background in ui/src/styles.css
+                                       .background = juce::Colour (0xff0b0d11),
+                                       .onTick = onTick,
+                                       .withOptions = withOptions });
 }
 
 //==============================================================================

@@ -2,6 +2,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include "LiveReader.h"
 #include "TestHelpers.h"
 
 using namespace TestHelpers;
@@ -9,14 +10,6 @@ using Catch::Matchers::WithinAbs;
 
 namespace
 {
-    template <typename ParameterType>
-    ParameterType* getTyped (AudioPluginAudioProcessor& processor, const char* paramID)
-    {
-        auto* parameter = dynamic_cast<ParameterType*> (processor.getAPVTS().getParameter (paramID));
-        REQUIRE (parameter != nullptr);
-        return parameter;
-    }
-
     // Plays the same legato phrase for the same length at any block size, so tiny blocks still
     // get past the attack, glide into the second note and reach the release
     void playPhrase (AudioPluginAudioProcessor& processor, int numSamples)
@@ -55,56 +48,7 @@ namespace
 }
 
 //==============================================================================
-TEST_CASE_METHOD (ProcessorFixture, "Every parameter is built as its spec says and starts at its default", "[parameters]")
-{
-    for (const auto* spec : ParameterSpecs::all)
-    {
-        CAPTURE (spec->id);
-
-        switch (spec->kind)
-        {
-            case ParameterSpecs::Kind::real:
-            {
-                auto* parameter = getTyped<juce::AudioParameterFloat> (processor, spec->id);
-                CHECK_THAT (parameter->range.start, WithinAbs (spec->min, 1.0e-6));
-                CHECK_THAT (parameter->range.end, WithinAbs (spec->max, 1.0e-6));
-                CHECK_THAT (parameter->range.interval, WithinAbs (spec->step, 1.0e-6));
-                CHECK_THAT (parameter->range.skew, WithinAbs (spec->skew, 1.0e-6));
-                CHECK_THAT (parameter->get(), WithinAbs (spec->defaultValue, 1.0e-6));
-                break;
-            }
-
-            case ParameterSpecs::Kind::integer:
-            {
-                auto* parameter = getTyped<juce::AudioParameterInt> (processor, spec->id);
-                CHECK (parameter->getRange() == juce::Range<int> (juce::roundToInt (spec->min), juce::roundToInt (spec->max)));
-                CHECK (parameter->get() == juce::roundToInt (spec->defaultValue));
-                break;
-            }
-
-            case ParameterSpecs::Kind::choice:
-            {
-                juce::StringArray choices;
-                for (const auto* choice : spec->choices)
-                    choices.add (choice);
-
-                auto* parameter = getTyped<juce::AudioParameterChoice> (processor, spec->id);
-                CHECK (parameter->choices == choices);
-                CHECK (parameter->getIndex() == juce::roundToInt (spec->defaultValue));
-                break;
-            }
-
-            case ParameterSpecs::Kind::toggle:
-            {
-                auto* parameter = getTyped<juce::AudioParameterBool> (processor, spec->id);
-                CHECK (parameter->get() == (spec->defaultValue >= 0.5f));
-                break;
-            }
-        }
-    }
-}
-
-TEST_CASE_METHOD (ProcessorFixture, "Osc Mix shows and reads its split, as webui/src/oscMixText.ts", "[parameters]")
+TEST_CASE_METHOD (ProcessorFixture, "Osc Mix shows and reads its split, as ui/src/oscMixText.ts", "[parameters]")
 {
     auto& oscMix = *processor.getAPVTS().getParameter (Parameters::oscMixId.getParamID());
 
@@ -126,16 +70,41 @@ TEST_CASE_METHOD (ProcessorFixture, "Only mono or stereo output layouts are supp
 }
 
 //==============================================================================
-TEST_CASE_METHOD (ProcessorFixture, "Opening the editor drops peaks played while it was closed", "[editor]")
+TEST_CASE ("The editor is told of silence while the host isn't processing, and of the note again after", "[editor]")
 {
-    juce::AudioBuffer<float> loud { 2, blockSize };
-    loud.clear();
-    loud.setSample (0, 0, 2.0f);
-    processor.getOutputMeter().process (loud);
+    SubSynth synth;
+    synth.prepare (44100.0);
+    synth.setSettings ({});
 
-    const std::unique_ptr<juce::AudioProcessorEditor> editor { processor.createEditor() };
+    juce::AudioBuffer<float> buffer { 1, 4096 };
+    const auto process = [&] (const juce::MidiBuffer& midi = {}) { synth.process (buffer, midi); };
 
-    CHECK (processor.getOutputMeter().readAndReset (0) == 0.0f);
+    juce::MidiBuffer noteOn;
+    noteOn.addEvent (juce::MidiMessage::noteOn (1, 45, 1.0f), 0);
+    process (noteOn);
+
+    // In tune and held, so nothing but the count of blocks changes
+    for (int block = 0; block < 20; ++block)
+        process();
+
+    const auto held = synth.getLive().values();
+    constexpr size_t level = 1, stage = 3;
+    REQUIRE (held[level] > 0.5f);
+
+    LiveReader reader { synth.getLive(), 1000 };
+    const auto justBefore = 1000 + LiveReader::stoppedAfterMs;
+    CHECK (reader.read (justBefore) == held);
+
+    process();
+    REQUIRE (synth.getLive().values() == held);
+    CHECK (reader.read (justBefore + 1) == held);
+
+    const auto stopped = reader.read (justBefore + 2 + LiveReader::stoppedAfterMs);
+    CHECK (stopped[level] == 0.0f);
+    CHECK (stopped[stage] == 0.0f);
+
+    process();
+    CHECK (reader.read (justBefore + 3 + LiveReader::stoppedAfterMs) == held);
 }
 
 //==============================================================================

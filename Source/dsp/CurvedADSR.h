@@ -1,6 +1,7 @@
 #pragma once
 
-#include <juce_core/juce_core.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include "ControlSmoothing.h"
 #include "Curve.h"
 
 //==============================================================================
@@ -10,6 +11,8 @@
 class CurvedADSR
 {
 public:
+    enum class Stage { idle, attack, decay, sustain, release };
+
     struct Parameters
     {
         float attack = 0.1f, decay = 0.1f, sustain = 1.0f, release = 0.1f;
@@ -19,22 +22,27 @@ public:
     void setSampleRate (double newSampleRate) noexcept
     {
         sampleRate = static_cast<float> (newSampleRate);
+        sustain.reset (newSampleRate, controlSmoothingSeconds);
     }
 
     void setParameters (const Parameters& newParameters) noexcept
     {
         parameters = newParameters;
+        moveControl (sustain, parameters.sustain, stage == Stage::decay || stage == Stage::sustain);
 
         const auto isRamping = stage == Stage::attack || stage == Stage::decay || stage == Stage::release;
-        const auto shape = shapeFor (stage);
 
-        // Redrawing the stage with a changed curve or target would jump the level onto the new line,
+        // Redrawing the stage with a changed curve would jump the level onto the new line,
         // so carry on from the current level over the time that was left instead.
-        if (isRamping && (! juce::exactlyEqual (shape.curve, stageCurve) || ! juce::exactlyEqual (shape.target, stageEndLevel)))
+        if (isRamping && ! juce::exactlyEqual (shapeFor (stage).curve, stageCurve))
             beginRamp (timeScale * (1.0f - progress));
     }
 
     [[nodiscard]] bool isActive() const noexcept { return stage != Stage::idle; }
+
+    [[nodiscard]] float getLevel() const noexcept { return level; }
+    [[nodiscard]] Stage getStage() const noexcept { return stage; }
+    [[nodiscard]] float getReleasedFrom() const noexcept { return releasedFrom; }
 
     void reset() noexcept
     {
@@ -49,8 +57,13 @@ public:
 
     void noteOff() noexcept
     {
-        if (stage != Stage::idle)
-            startStage (Stage::release);
+        if (stage == Stage::idle)
+            return;
+
+        if (stage != Stage::release)
+            releasedFrom = level;
+
+        startStage (Stage::release);
     }
 
     float getNextSample() noexcept
@@ -62,7 +75,7 @@ public:
 
             case Stage::sustain:
             {
-                level = parameters.sustain;
+                level = sustain.getNextValue();
                 break;
             }
 
@@ -71,7 +84,7 @@ public:
             case Stage::release:
             {
                 const auto finished = advance (shapeFor (stage).seconds * timeScale);
-                level = stageStartLevel + (stageEndLevel - stageStartLevel) * shapeProgress (progress, stageCurve);
+                level = stageStartLevel + (getNextTarget() - stageStartLevel) * shapeProgress (progress, stageCurve);
 
                 if (finished)
                     finishStage();
@@ -84,23 +97,30 @@ public:
     }
 
 private:
-    enum class Stage { idle, attack, decay, sustain, release };
+    struct StageShape { float seconds, curve; };
 
-    struct StageShape { float seconds, target, curve; };
-
-    // How long the given stage takes, the level it heads to, and how it bends, from the current parameters.
+    // How long the given stage takes and how it bends, from the current parameters.
     [[nodiscard]] StageShape shapeFor (Stage rampStage) const noexcept
     {
         switch (rampStage)
         {
-            case Stage::attack:  return { parameters.attack, 1.0f, parameters.attackCurve };
-            case Stage::decay:   return { parameters.decay, parameters.sustain, parameters.decayCurve };
-            case Stage::release: return { parameters.release, 0.0f, parameters.releaseCurve };
+            case Stage::attack:  return { parameters.attack, parameters.attackCurve };
+            case Stage::decay:   return { parameters.decay, parameters.decayCurve };
+            case Stage::release: return { parameters.release, parameters.releaseCurve };
             case Stage::idle:
             case Stage::sustain: break;
         }
 
-        return { 0.0f, 0.0f, 0.0f };
+        return { 0.0f, 0.0f };
+    }
+
+    // The level a ramp heads to. The decay's moves with Sustain
+    float getNextTarget() noexcept
+    {
+        if (stage == Stage::decay)
+            return sustain.getNextValue();
+
+        return stage == Stage::attack ? 1.0f : 0.0f;
     }
 
     void startStage (Stage newStage) noexcept
@@ -113,10 +133,8 @@ private:
 
     void beginRamp (float newTimeScale) noexcept
     {
-        const auto shape = shapeFor (stage);
         stageStartLevel = level;
-        stageEndLevel = shape.target;
-        stageCurve = shape.curve;
+        stageCurve = shapeFor (stage).curve;
         timeScale = newTimeScale;
         progress = 0.0f;
     }
@@ -139,12 +157,13 @@ private:
     }
 
     Parameters parameters;
+    juce::SmoothedValue<float> sustain;
     float sampleRate = 44100.0f;
 
     Stage stage = Stage::idle;
     float level = 0.0f;
+    float releasedFrom = 0.0f;
     float stageStartLevel = 0.0f;
-    float stageEndLevel = 0.0f;
     float stageCurve = 0.0f;
     float timeScale = 1.0f;
     float progress = 0.0f;
